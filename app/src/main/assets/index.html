@@ -61,6 +61,9 @@ canvas{position:fixed;inset:0;display:block}
 <div id="load">🌊 جاري تحضير البحر...</div>
 <div id="err"></div>
 <script src="three.min.js"></script>
+  <script>
+THREE.InstancedMesh.prototype.setColorAt=function(){};
+  </script>
 <script>
 (function(){
 var box=document.createElement('pre');
