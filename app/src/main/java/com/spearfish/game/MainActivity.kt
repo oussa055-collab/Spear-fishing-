@@ -17,6 +17,8 @@ class MainActivity : Activity() {
         setContentView(web)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
+        web.settings.allowFileAccessFromFileURLs = true
+        web.settings.allowUniversalAccessFromFileURLs = true
         web.overScrollMode = View.OVER_SCROLL_NEVER
         web.isHapticFeedbackEnabled = false
         web.webViewClient = WebViewClient()
