@@ -1230,6 +1230,275 @@ step=function(dt,t){
   try{updSard(dt,t);}catch(e){if(!updSard.err){updSard.err=1;console.error('pack:sard '+(e&&e.stack?e.stack:e));}}
 };
 })();
-                                                    </script>
+         
+  <script>
+(function(){
+function guard(name,fn){try{fn();}catch(e){console.error('pack2:'+name+' '+(e&&e.stack?e.stack:e));}}
+var DUM=new THREE.Object3D();
+
+var SAVE={w:0,lo:0,ls:0,tx:0},svT=0;
+try{var sv0=JSON.parse(localStorage.getItem('sfw')||'{}');for(var k0 in SAVE){if(typeof sv0[k0]==='number')SAVE[k0]=sv0[k0];}}catch(e){}
+function save(){try{localStorage.setItem('sfw',JSON.stringify(SAVE));}catch(e){}}
+function breathMult(){return 1.25+.14*SAVE.lo+Math.min(.8,SAVE.tx/2400);}
+function speedMult(){return 1+.06*SAVE.ls;}
+function cost(lv){return Math.round(45*Math.pow(lv+1,1.55));}
+
+guard('quality',function(){
+  QS.max.seg=260;QS.max.rocks=60;QS.mid.seg=150;QS.mid.rocks=40;
+});
+
+function reefMask(x,z){return sstep(.47,.57,fbm(x*.012+31,z*.012+7,3));}
+function crackV(x,z){return 1-Math.abs(fbm(x*.085+17,z*.085+2,3)*2-1);}
+function reefRel(x,z){
+  var a=fbm(x*.045+3,z*.045+9,4),l=Math.max(0,a-.3)*7;
+  l=lerp(l,Math.floor(l*1.4)/1.4,.55);
+  l-=sstep(.84,.95,crackV(x,z))*2.4;
+  l+=(vnoise(x*.35,z*.35)-.5)*.5;
+  return l;
+}
+var _tb=terrBase;
+terrBase=function(x,z){
+  var h=_tb(x,z);
+  if(h>-3.2)return h;
+  var m=reefMask(x,z)*sstep(-3.2,-6.5,h);
+  if(m<=0)return h;
+  return clamp(h+reefRel(x,z)*m,-33,-2.2);
+};
+
+guard('rocks',function(){
+  rockGeo=function(seed){
+    var hi=Qc.fish>1,g=new THREE.SphereGeometry(1,hi?36:24,hi?26:18),p=g.attributes.position,n=p.count,col=new Float32Array(n*3);
+    for(var i=0;i<n;i++){
+      var x=p.getX(i),y=p.getY(i),z=p.getZ(i),nx=x,ny=y,nz=z;
+      var f=fbm3(nx*1.3+seed,ny*1.3,nz*1.3+seed*.7,4);
+      var rg=1-Math.abs(fbm3(nx*2.4+seed*1.7,ny*2.4,nz*2.4,3)*2-1);
+      var fine=vn3(nx*8+seed,ny*8,nz*8)-.5;
+      var r=.7+f*.8+(vn3(nx*3.3+seed,ny*3.3,nz*3.3)-.5)*.14-Math.pow(rg,5)*.1+fine*.05;
+      x*=r;y*=r;z*=r;if(y<-.5)y=-.5+(y+.5)*.25;
+      p.setXYZ(i,x,y,z);
+      var up=ny,n2=vn3(nx*4+seed,ny*4,nz*4),t1=vn3(nx*5+seed,ny*5,nz*5),t2=vn3(nx*11,ny*11+seed,nz*11),n5=vn3(nx*26,ny*26+seed,nz*26);
+      var c=mixc([.36,.35,.3],[.52,.5,.43],n2);c=sc(c,.62+f*.6);
+      c=mixc(c,[.27,.31,.18],.62*sstep(.28,.62,t1));
+      c=mixc(c,[.38,.32,.19],.4*sstep(.5,.78,t2));
+      if(up>.2)c=mixc(c,[.15,.3,.1],sstep(.2,.65,up)*.4);
+      c=sc(c,.6+.4*(1-Math.pow(rg,4)));
+      if(n5>.82)c=mixc(c,[.84,.82,.76],.5);
+      if(up<-.2)c=sc(c,.7);
+      col[i*3]=Math.pow(c[0],2.2);col[i*3+1]=Math.pow(c[1],2.2);col[i*3+2]=Math.pow(c[2],2.2);
+    }
+    g.setAttribute('color',new THREE.BufferAttribute(col,3));g.computeVertexNormals();return g;
+  };
+});
+
+function recolorTerrain(){
+  var tm=null;
+  for(var i=0;i<world.children.length;i++){var o=world.children[i];if(o.isMesh&&o.geometry&&o.geometry.type==='PlaneGeometry'&&o.geometry.attributes.color){tm=o;break;}}
+  if(!tm)return;
+  var g=tm.geometry,p=g.attributes.position,ca=g.attributes.color,s0=curMap.sand,mT=curMap.meadowT;
+  for(var j=0;j<p.count;j++){
+    var x=p.getX(j),y=p.getY(j),z=p.getZ(j);
+    if(y>-.3)continue;
+    var m=reefMask(x,z)*sstep(-3.2,-6,y);
+    var sn=.93+vnoise(x*.4,z*.4)*.12;
+    var c=[s0[0]*1.03*sn,s0[1]*1.03*sn,s0[2]*sn];
+    if(m>.02){
+      var n1=fbm(x*.25+5,z*.25+1,3),n2=vnoise(x*1.3,z*1.3);
+      var t=mixc([.3,.31,.2],[.4,.35,.22],n1);
+      t=mixc(t,[.5,.52,.44],sstep(.62,.8,n2)*.5);
+      t=sc(t,1-.65*sstep(.8,.95,crackV(x,z)));
+      c=mixc(c,t,sstep(.12,.45,m));
+    }
+    var md=meadow(x,z);
+    if(md>mT)c=mixc(c,[.1,.17,.07],sstep(mT,mT+.1,md)*(1-.6*sstep(.3,.7,m)));
+    ca.setXYZ(j,Math.pow(c[0],2.2),Math.pow(c[1],2.2),Math.pow(c[2],2.2));
+  }
+  ca.needsUpdate=true;
+}
+
+function reefBoulders(Q){
+  var hi=Q.fish>1,N=hi?120:55,RGs=[];
+  for(var i=0;i<6;i++)RGs.push(rockGeo(i*23.7+5));
+  var mat=new THREE.MeshStandardMaterial({vertexColors:true,map:TEX.rock,bumpMap:TEX.rock,bumpScale:2.2,roughness:.95});
+  patchWater(mat,Q.caustics);
+  function put(x,y,z,sx,sy,sz){var m=new THREE.Mesh(RGs[Math.floor(Math.random()*6)],mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.rotation.set(rnd(-.25,.25),rnd(0,6.28),rnd(-.25,.25));world.add(m);}
+  var c=0,tries=0;
+  while(c<N&&tries<N*40){
+    tries++;
+    var x=rnd(-130,130),z=rnd(-130,130),y=terr(x,z);
+    if(y>-3.2||y<-30)continue;
+    if(reefMask(x,z)<.45)continue;
+    if(ruin&&Math.hypot(ruin.x-x,ruin.z-z)<40)continue;
+    var s=rnd(1.3,3.4);
+    put(x,y+s*.25,z,s*rnd(.9,1.5),s*rnd(.55,.95),s*rnd(.9,1.5));
+    rocks.push({x:x,y:y+s*.4,z:z,r:s*.9});
+    var kk=Math.random()<.5?1:(Math.random()<.5?2:0);
+    for(var j=0;j<kk;j++){
+      var a=rnd(0,6.28),d=s*rnd(.7,1.1),x2=x+Math.cos(a)*d,z2=z+Math.sin(a)*d,y2=terr(x2,z2),s2=s*rnd(.5,.85);
+      put(x2,y2+s2*.3,z2,s2*rnd(.9,1.4),s2*rnd(.6,1),s2*rnd(.9,1.4));
+      rocks.push({x:x2,y:y2+s2*.4,z:z2,r:s2*.9});
+    }
+    c++;
+  }
+  for(var q=0;q<caves.length;q++){
+    var cv=caves[q];
+    for(var i2=0;i2<9;i2++){
+      var th=cv.ang+.75+(i2/9)*(6.283-1.5),dd=cv.R+rnd(2,4.5),xx=cv.x+Math.cos(th)*dd,zz=cv.z+Math.sin(th)*dd,yy=terr(xx,zz),ss=rnd(2,3.6);
+      put(xx,yy+ss*.25,zz,ss*rnd(.9,1.4),ss*rnd(.7,1.1),ss*rnd(.9,1.4));
+      rocks.push({x:xx,y:yy+ss*.4,z:zz,r:ss*.9});
+    }
+  }
+}
+
+function posiClumps(Q){
+  var geo=tuftGeo(),mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85,side:THREE.DoubleSide});
+  patchSway(mat);
+  var n=Q.fish>1?1500:600,im=new THREE.InstancedMesh(geo,mat,n),c=0,tries=0,mT=curMap.meadowT;
+  function tuft(x,z,minY){
+    var y=terr(x,z);if(y>minY)return;
+    var s=rnd(1,1.9);
+    DUM.position.set(x,y,z);DUM.rotation.set(0,rnd(0,6.28),0);DUM.scale.set(s,s*rnd(.9,1.4),s);DUM.updateMatrix();
+    im.setMatrixAt(c++,DUM.matrix);
+  }
+  while(c<n*.8&&tries<9000){
+    tries++;
+    var cx=rnd(-135,135),cz=rnd(-135,135),m=reefMask(cx,cz),y0=terr(cx,cz);
+    if(y0>-2.4||y0<-28)continue;
+    if(!((m>.04&&m<.7)||meadow(cx,cz)>mT-.03))continue;
+    var cnt=Math.floor(rnd(14,34)),rad=rnd(1.4,3.2);
+    for(var j=0;j<cnt&&c<n*.8;j++){var a=rnd(0,6.283),d=Math.sqrt(Math.random())*rad;tuft(cx+Math.cos(a)*d,cz+Math.sin(a)*d,-2.2);}
+  }
+  for(var q=0;q<caves.length&&c<n;q++){
+    var cv=caves[q],k=Math.floor(rnd(10,32));
+    for(var i=0;i<k&&c<n;i++){var a2=cv.ang+rnd(-1.1,1.1),d2=cv.R+rnd(.8,3.2);tuft(cv.x+Math.cos(a2)*d2,cv.z+Math.sin(a2)*d2,-2.2);}
+  }
+  im.count=c;im.instanceMatrix.needsUpdate=true;im.frustumCulled=false;world.add(im);
+}
+
+var _bw=buildWorld;
+buildWorld=function(Q){
+  _bw(Q);
+  guard('terrain',recolorTerrain);
+  guard('boulders',function(){reefBoulders(Q);});
+  guard('posi',function(){posiClumps(Q);});
+};
+
+var _pop2=populate;
+populate=function(){
+  _pop2();
+  guard('cavefish',function(){
+    function spawnCave(key,c){
+      var S=FD[key];if(!S)return;
+      var old=S.home,n0=fishes.length;
+      S.home='cave';spawnFish(key,false);S.home=old;
+      var o=fishes[fishes.length-1];
+      if(!o||fishes.length===n0||o.key!==key)return;
+      o.S=Object.assign({},S,{home:'cave',hide:true,R:1.6,fl:Math.min(S.fl,3.2),fm:Math.max(S.fm,3)});
+      o.pos.set(c.x+rnd(-1.8,1.8),c.y+rnd(.5,1.1),c.z+rnd(-1.8,1.8));o.home.copy(o.pos);
+      o.mesh.scale.multiplyScalar(1.22);o.hit*=1.15;o.cave=true;
+      newTarget(o);
+    }
+    caves.forEach(function(c,i){
+      var plan=[];
+      if(Math.random()<.85)plan.push('merou');
+      if(Math.random()<.5)plan.push('merou');
+      if(i%2===0)plan.push('granite');
+      if(Math.random()<.6)plan.push('sar','sar','sar');
+      plan.forEach(function(k){spawnCave(k,c);});
+    });
+  });
+};
+
+updPlayer=function(dt){
+  camera.rotation.set(pitch,yaw,0);
+  var cp=Math.cos(pitch),sm=speedMult();
+  _f.set(-Math.sin(yaw)*cp,Math.sin(pitch),-Math.cos(yaw)*cp);_r.set(Math.cos(yaw),0,-Math.sin(yaw));
+  var sp=3*sm*(Math.hypot(jx,jy)>.92?1.35:1);
+  _t.set(0,0,0).addScaledVector(_f,jy*sp).addScaledVector(_r,jx*sp);_t.y+=vert*2.2*Math.min(1.5,sm);
+  vel.lerp(_t,1-Math.exp(-3*dt));P.addScaledVector(vel,dt);
+  P.x=clamp(P.x,-135,135);P.z=clamp(P.z,shoreZ(P.x)+6,135);
+  var fl=terr(P.x,P.z)+.7;if(P.y<fl){P.y=fl;if(vel.y<0)vel.y=0;}
+  if(P.y>.45){P.y=.45;if(vel.y>0)vel.y=0;}
+  for(var i=0;i<rocks.length;i++){var r=rocks[i],dx=P.x-r.x,dy=P.y-r.y,dz=P.z-r.z,d=Math.hypot(dx,dy,dz),m=r.r+.6;if(d<m&&d>.001){var kk=(m-d)/d;P.x+=dx*kk;P.y+=dy*kk;P.z+=dz*kk;}}
+};
+
+var _st2=step;
+step=function(dt,t){
+  var o0=oxy;
+  _st2(dt,t);
+  if(oxy<o0)oxy=o0-(o0-oxy)/breathMult();
+  if(playing&&P.y<-3){SAVE.tx+=dt*(1+(-P.y)/20);svT+=dt;if(svT>8){svT=0;save();}}
+};
+
+var KEEP=false,_cs=clearStringer,_bank=bank,_hf=hangFish;
+clearStringer=function(){if(KEEP)return;_cs();};
+bank=function(){
+  var s0=score;KEEP=true;
+  try{_bank();}finally{KEEP=false;}
+  var d=score-s0;if(d>0){SAVE.w+=d;save();}
+};
+hangFish=function(key){
+  _hf(key);
+  try{while(hung.length>14){var m=hung.shift();if(stringerG)stringerG.remove(m);}layoutStringer();}catch(e){}
+};
+
+var shop=document.createElement('div');
+shop.style.cssText='position:fixed;inset:0;background:rgba(2,24,39,.96);z-index:6;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;text-align:center;overflow:auto';
+document.body.appendChild(shop);
+function row(t,d,id,lv){
+  var mx=lv>=10,c=cost(lv),off=(mx||SAVE.w<c);
+  return '<div style="background:rgba(255,255,255,.08);border-radius:14px;padding:10px 14px;min-width:270px"><div style="font-size:18px;font-weight:700">'+t+'</div><div style="font-size:13px;opacity:.85;margin:4px 0">'+d+'</div><button class="mbtn" id="'+id+'"'+(off?' style="opacity:.45"':'')+'>'+(mx?'أقصى مستوى':'رقّي — '+c+' 🪙')+'</button></div>';
+}
+function renderShop(){
+  var bm=breathMult(),sm=speedMult();
+  var h='<h1 style="margin:0;font-size:26px">⚙️ الترقيات</h1><p style="margin:0">🪙 نقاطك: <b>'+SAVE.w+'</b></p>';
+  h+=row('🫁 النفس','مستوى '+SAVE.lo+'/10 — نفسك حوالي '+Math.round(55*bm)+' ثانية','bO',SAVE.lo);
+  h+=row('🏊 سرعة السباحة','مستوى '+SAVE.ls+'/10 — +'+Math.round((sm-1)*100)+'%','bS',SAVE.ls);
+  h+='<p style="margin:0;font-size:13px;opacity:.85;max-width:300px">🎓 كل ما تغطس أكثر وقت وأعمق، نفسك يتحسن لوحدو (تدريب: +'+Math.round(Math.min(.8,SAVE.tx/2400)*100)+'%)</p>';
+  h+='<button class="mbtn" id="bClose">رجوع</button>';
+  shop.innerHTML=h;
+  var bo=document.getElementById('bO'),bs=document.getElementById('bS');
+  if(bo)bo.onclick=function(){var c=cost(SAVE.lo);if(SAVE.lo<10&&SAVE.w>=c){SAVE.w-=c;SAVE.lo++;save();renderShop();}};
+  if(bs)bs.onclick=function(){var c=cost(SAVE.ls);if(SAVE.ls<10&&SAVE.w>=c){SAVE.w-=c;SAVE.ls++;save();renderShop();}};
+  document.getElementById('bClose').onclick=closeShop;
+}
+function openShop(){shop._r=playing;playing=false;renderShop();shop.style.display='flex';}
+function closeShop(){shop.style.display='none';if(shop._r)playing=true;shop._r=false;save();}
+var mr=document.createElement('div');mr.className='mrow';
+mr.innerHTML='<button class="mbtn" id="bShop">⚙️ ترقيات</button>';
+document.getElementById('menu').appendChild(mr);
+document.getElementById('bShop').addEventListener('click',openShop);
+var sb=document.createElement('div');sb.className='btn';sb.textContent='⚙️';
+sb.style.cssText='left:14px;top:62px;width:46px;height:46px;font-size:20px';
+document.body.appendChild(sb);
+sb.addEventListener('touchstart',function(e){e.preventDefault();e.stopPropagation();openShop();},{passive:false});
+sb.addEventListener('click',openShop);
+var _h2=hud;
+hud=function(){_h2();document.getElementById('score').textContent='⭐ '+score+'   🪙 '+SAVE.w;};
+
+guard('gun',function(){
+  for(var i=gun.children.length-1;i>=0;i--){var c=gun.children[i];if(c!==loaded)gun.remove(c);}
+  var body=new THREE.MeshStandardMaterial({color:lin(0x1b2228),roughness:.4,metalness:.5});
+  if(envTex){body.envMap=envTex;envMats.push(body);}
+  var sh=new THREE.Shape();
+  sh.moveTo(-.24,.03);sh.lineTo(-.06,.047);sh.quadraticCurveTo(.08,.05,.12,.03);sh.quadraticCurveTo(.15,.0,.13,-.03);
+  sh.lineTo(.165,-.17);sh.quadraticCurveTo(.16,-.205,.12,-.2);sh.lineTo(.065,-.19);sh.quadraticCurveTo(.045,-.18,.04,-.14);
+  sh.lineTo(.035,-.075);sh.quadraticCurveTo(.02,-.055,-.03,-.052);sh.lineTo(-.24,-.038);sh.quadraticCurveTo(-.26,-.004,-.24,.03);
+  var bg=new THREE.ExtrudeGeometry(sh,{depth:.036,bevelEnabled:true,bevelThickness:.008,bevelSize:.008,bevelSegments:2,curveSegments:8});
+  bg.translate(0,0,-.018);bg.rotateY(-Math.PI/2);
+  gun.add(new THREE.Mesh(bg,body));
+  var bar=new THREE.Mesh(new THREE.CylinderGeometry(.025,.021,.95,18),matBlack);bar.rotation.x=Math.PI/2;bar.position.set(0,.002,-.675);gun.add(bar);
+  var hd=new THREE.Mesh(new THREE.LatheGeometry([[0,-.065],[.026,-.062],[.034,-.045],[.036,-.02],[.036,.04],[.032,.06],[.022,.066],[0,.066]].map(function(a){return new THREE.Vector2(a[0],a[1]);}),20),matBlack);
+  hd.rotation.x=Math.PI/2;hd.position.set(0,.002,-1.16);gun.add(hd);
+  var tg=new THREE.Mesh(new THREE.TorusGeometry(.04,.006,6,12,Math.PI),matAlu);tg.position.set(0,-.07,-.0);tg.rotation.set(0,Math.PI/2,Math.PI);gun.add(tg);
+  var tr=new THREE.Mesh(new THREE.BoxGeometry(.008,.04,.012),matAlu);tr.position.set(0,-.075,.0);tr.rotation.x=.25;gun.add(tr);
+  var reel=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,.08,20),matAlu);reel.rotation.x=Math.PI/2;reel.position.set(0,.0,.215);gun.add(reel);
+  var ln=new THREE.Mesh(new THREE.CylinderGeometry(.043,.043,.062,18),matBlue);ln.rotation.x=Math.PI/2;ln.position.set(0,.0,.215);gun.add(ln);
+  var cap=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.012,16),matAlu);cap.rotation.x=Math.PI/2;cap.position.set(0,.0,.258);gun.add(cap);
+  [-1,1].forEach(function(sg){
+    var b=new THREE.Mesh(new THREE.CylinderGeometry(.0075,.0075,.78,8),matRub);b.rotation.x=Math.PI/2;b.position.set(sg*.036,-.008,-.76);gun.add(b);
+  });
+});
+})();
+</script></script>
 </body>
 </html>
