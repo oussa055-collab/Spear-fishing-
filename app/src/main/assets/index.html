@@ -62,6 +62,46 @@ canvas{position:fixed;inset:0;display:block}
 <div id="err"></div>
 <script src="three.min.js"></script>
 <script>
+(function(){
+var box=document.createElement('pre');
+box.style.cssText='position:fixed;left:0;right:0;top:0;max-height:55%;overflow:auto;margin:0;padding:8px;background:rgba(110,0,0,.93);color:#fff;font:11px/1.35 monospace;z-index:99999;display:none;white-space:pre-wrap;direction:ltr;text-align:left;user-select:text;-webkit-user-select:text';
+box.addEventListener('touchstart',function(e){e.stopPropagation();},{passive:true});
+document.documentElement.appendChild(box);
+var seen={},count=0;
+function show(tag,msg){
+msg=String(msg);
+var key=tag+msg.slice(0,200);
+if(seen[key]||count>=8)return;
+seen[key]=1;count++;
+box.style.display='block';
+box.textContent+='['+tag+'] '+msg.slice(0,1800)+'\n\n';
+}
+window.addEventListener('error',function(e){
+show('error',e.message+' @ '+(e.filename||'?')+':'+e.lineno+':'+e.colno+(e.error&&e.error.stack?'\n'+e.error.stack:''));
+});
+window.addEventListener('unhandledrejection',function(e){
+show('promise',e.reason&&e.reason.stack?e.reason.stack:e.reason);
+});
+var ce=console.error;
+console.error=function(){
+try{show('console.error',Array.prototype.slice.call(arguments).join(' '));}catch(_){}
+ce.apply(console,arguments);
+};
+var cw=console.warn;
+console.warn=function(){
+try{show('console.warn',Array.prototype.slice.call(arguments).join(' '));}catch(_){}
+cw.apply(console,arguments);
+};
+if(window.THREE&&THREE.WebGLRenderer){
+var r=THREE.WebGLRenderer.prototype.render;
+THREE.WebGLRenderer.prototype.render=function(a,b){
+try{return r.call(this,a,b);}
+catch(e){show('render',e&&e.stack?e.stack:e);}
+};
+}
+})();
+</script>
+<script>
 "use strict";
 window.onerror=function(m,s,l){const e=document.getElementById('err');e.style.display='block';e.textContent='خطأ: '+m+' | سطر '+l;};
 const $=id=>document.getElementById(id);
